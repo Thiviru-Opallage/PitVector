@@ -1,0 +1,42 @@
+[data-testid="stHeader"] {background: #111316;}
+[data-testid="stMainBlockContainer"] {max-width: 1512px; padding: 3.2rem clamp(1rem, 3vw, 3rem) 3rem; container-type: inline-size;}
+[data-testid="stSidebar"] {border-right: 1px solid #303338;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .85rem;}
+.brand {display:flex; gap:.72rem; align-items:center; padding:.3rem 0 1rem;
+  border-bottom:1px solid #36383c; margin-bottom:.25rem; font-weight:700; font-size:1.2rem;}
+.mark {width:22px; height:19px; background:#fa644b; flex:none;
+  clip-path:polygon(0 0,100% 0,71% 100%,49% 100%,72% 20%,55% 20%,28% 100%,0 100%,23% 20%,0 20%);}
+.race-band {position:relative; overflow:hidden; display:grid; align-items:center;
+  min-height:175px; border:1px solid #34373d; border-left:3px solid #fa644b;
+  border-radius:12px; background:#1a1d22; padding:24px 32px; isolation:isolate;}
+.race-band::after {content:""; position:absolute; inset:0 0 0 66%; z-index:-1;
+  background:repeating-linear-gradient(130deg,transparent 0 20px,#292d33 20px 22px);}
+.race-band h1 {font-size:clamp(2rem,4vw,3.4rem); letter-spacing:-.055em; line-height:1;
+  margin:.38rem 0 .65rem; padding:0; font-weight:750; max-width:20ch;}
+.race-band p {margin:0; color:#c3c3c5; font-size:.9rem;}
+.session-label {color:#ff8f7c; font-weight:650; font-size:.85rem;}
+[data-testid="stMetric"] {background:#1a1d22; border-color:#34373d; border-radius:10px;
+  font-variant-numeric:tabular-nums; min-height:104px;}
+[data-testid="stMetricValue"] {letter-spacing:-.04em;}
+[data-testid="stHeading"] h2 {font-size:1.12rem; letter-spacing:-.015em; padding:.1rem 0;}
+[data-testid="stPlotlyChart"] {background:#1a1d22; border:1px solid #34373d; border-radius:10px; overflow:hidden;}
+.stButton button, [data-testid="stFormSubmitButton"] button {min-height:44px; font-weight:650;}
+@media (hover:hover) and (pointer:fine) {
+  .stButton button, [data-testid="stFormSubmitButton"] button {transition:background-color 150ms ease-out,border-color 150ms ease-out;}
+}
+button:focus-visible, input:focus-visible {outline:2px solid #ff9c8c; outline-offset:3px;}
+@media (prefers-reduced-motion:reduce) {
+  .stButton button, [data-testid="stFormSubmitButton"] button {transition:none;}
+}
+@media (max-width:600px) {
+  [data-testid="stMainBlockContainer"] {padding-top:2.9rem;}
+  .race-band {min-height:148px; padding:18px;}
+}
+@container (max-width:760px) {
+  .st-key-summary [data-testid="stHorizontalBlock"] {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));}
+  .st-key-charts [data-testid="stHorizontalBlock"] {display:grid; grid-template-columns:minmax(0,1fr);}
+  .st-key-summary [data-testid="stColumn"], .st-key-charts [data-testid="stColumn"] {width:auto; min-width:0;}
+  [data-testid="stMetric"] {min-height:88px;}
+  [data-testid="stMetricValue"] {font-size:1.65rem;}
+}
+
