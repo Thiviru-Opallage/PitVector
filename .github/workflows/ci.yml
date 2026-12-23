@@ -27,7 +27,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t pitvector .
-      - run: |
-          docker run -d --name pitvector -p 8501:8501 pitvector
-          curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://localhost:8501/_stcore/health
+      - name: Verify the dashboard health endpoint
+        shell: bash
+        run: |
+          container=$(docker run -d -p 127.0.0.1::8501 pitvector)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          address=$(docker port "$container" 8501/tcp)
+          health_url="http://$address/_stcore/health"
+
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 2 "$health_url"; then
+              echo
+              exit 0
+            fi
+            if [[ $(docker inspect --format '{{.State.Running}}' "$container") != true ]]; then
+              echo "PitVector exited before becoming ready." >&2
+              docker logs "$container"
+              exit 1
+            fi
+            sleep 2
+          done
+
+          echo "PitVector did not become ready at $health_url." >&2
+          curl --fail --show-error --max-time 2 "$health_url" || true
+          docker logs "$container"
+          exit 1
 
