@@ -10,7 +10,7 @@ from threadpoolctl import threadpool_limits
 from xgboost import XGBRegressor
 
 from .data import catalog, clean, load
-from .domain import Assumptions, COMPOUNDS, Race
+from .domain import COMPOUNDS, Assumptions, Race
 from .simulation import PACE, WEAR
 
 
@@ -23,10 +23,12 @@ class Fit:
 
     def probabilities(self, progress: np.ndarray, defaults: Assumptions) -> np.ndarray:
         values = progress.reshape(-1, 1)
-        return np.array([
-            fit.predict_proba(values)[:, 1] if fit is not None else np.full(len(values), prior)
-            for fit, prior in zip(self.hazards, (defaults.sc, defaults.vsc))
-        ])
+        return np.array(
+            [
+                fit.predict_proba(values)[:, 1] if fit is not None else np.full(len(values), prior)
+                for fit, prior in zip(self.hazards, (defaults.sc, defaults.vsc))
+            ]
+        )
 
     def assumptions(self, race: Race, defaults: Assumptions) -> Assumptions:
         mid = (race.completed + race.laps) / (2 * race.laps)
@@ -35,8 +37,9 @@ class Fit:
             return replace(defaults, sc=float(sc), vsc=float(vsc))
         median = np.median(self.pit_losses)
         sigma = max(0.35, 1.4826 * np.median(np.abs(self.pit_losses - median)))
-        return replace(defaults, sc=float(sc), vsc=float(vsc), pit_loss=float(median),
-                       pit_sigma=float(sigma))
+        return replace(
+            defaults, sc=float(sc), vsc=float(vsc), pit_loss=float(median), pit_sigma=float(sigma)
+        )
 
     def curves(self, laps: int) -> dict[str, np.ndarray] | None:
         if not self.pace:
@@ -67,11 +70,13 @@ def incident_rows(laps: pd.DataFrame, track: pd.DataFrame, total: int) -> pd.Dat
         prior = np.searchsorted(history.time, start, side="right") - 1
         status = np.where(prior >= 0, history.status.to_numpy()[prior], "1")
     valid = np.isin(status, ["1", "2", "3"])
-    return pd.DataFrame({
-        "progress": leader.lap.to_numpy()[valid] / total,
-        "sc": ((start[:, None] < sc) & (sc <= end[:, None])).any(axis=1)[valid],
-        "vsc": ((start[:, None] < vsc) & (vsc <= end[:, None])).any(axis=1)[valid],
-    })
+    return pd.DataFrame(
+        {
+            "progress": leader.lap.to_numpy()[valid] / total,
+            "sc": ((start[:, None] < sc) & (sc <= end[:, None])).any(axis=1)[valid],
+            "vsc": ((start[:, None] < vsc) & (vsc <= end[:, None])).any(axis=1)[valid],
+        }
+    )
 
 
 def train(path, before: str, seed: int = 42) -> Fit:
@@ -83,20 +88,27 @@ def train(path, before: str, seed: int = 42) -> Fit:
         valid = clean(laps)
         anchors = valid.loc[valid.lap.le(12)].copy()
         anchors["ref"] = (
-            anchors.lap_time - anchors.compound.map(PACE) - anchors.compound.map(WEAR) * anchors.age
+            anchors.lap_time
+            - anchors.compound.map(PACE)
+            - anchors.compound.map(WEAR) * anchors.age
             - 0.00075 * anchors.age**2
         )
         if len(anchors) >= 20:
             baseline = anchors.ref.median()
-            rows.append(valid.assign(progress=valid.lap / meta.total_laps,
-                                     target=valid.lap_time - baseline))
+            rows.append(
+                valid.assign(progress=valid.lap / meta.total_laps, target=valid.lap_time - baseline)
+            )
         for _, driver in laps.groupby("driver"):
             ordered = driver.sort_values("lap")
             following = ordered.shift(-1)
             clean_times = valid.loc[valid.driver.eq(driver.driver.iloc[0]), ["lap", "lap_time"]]
-            paired = (ordered.pit_in.notna() & following.pit_out.notna()
-                      & following.lap.eq(ordered.lap + 1)
-                      & ordered.status.eq("1") & following.status.eq("1"))
+            paired = (
+                ordered.pit_in.notna()
+                & following.pit_out.notna()
+                & following.lap.eq(ordered.lap + 1)
+                & ordered.status.eq("1")
+                & following.status.eq("1")
+            )
             for idx in ordered.index[paired]:
                 nearby = clean_times.loc[(clean_times.lap - ordered.at[idx, "lap"]).abs().le(5)]
                 if len(nearby) >= 3:
@@ -108,12 +120,18 @@ def train(path, before: str, seed: int = 42) -> Fit:
         frame = pd.concat(rows)
         frame = frame.loc[frame.target.between(-10, 22)]
         if len(frame) >= 250 and frame.compound.nunique() >= 2:
-            x = np.column_stack((frame.progress, frame.age,
-                                 frame.compound.map(dict(zip(COMPOUNDS, range(len(COMPOUNDS)))))))
+            x = np.column_stack(
+                (
+                    frame.progress,
+                    frame.age,
+                    frame.compound.map(dict(zip(COMPOUNDS, range(len(COMPOUNDS))))),
+                )
+            )
             models = (
                 HistGradientBoostingRegressor(max_iter=100, max_leaf_nodes=16, random_state=seed),
-                XGBRegressor(n_estimators=120, max_depth=4, learning_rate=0.07,
-                             random_state=seed, n_jobs=2),
+                XGBRegressor(
+                    n_estimators=120, max_depth=4, learning_rate=0.07, random_state=seed, n_jobs=2
+                ),
             )
             with threadpool_limits(limits=2):
                 for model in models:
@@ -127,4 +145,3 @@ def train(path, before: str, seed: int = 42) -> Fit:
         hazards.append(model)
     losses = np.asarray(losses)
     return Fit(models, losses[(losses >= 8) & (losses <= 40)], tuple(hazards), len(schedule))
-

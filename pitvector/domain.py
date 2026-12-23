@@ -1,6 +1,7 @@
 """Inputs and validation shared by the simulator, optimiser and replay."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 from math import isfinite
 
 DRY = ("SOFT", "MEDIUM", "HARD")
@@ -12,8 +13,8 @@ COMPOUNDS = DRY + WET
 class Rules:
     minimum_distinct_dry: int = 2
     minimum_stint: int = 4
-    maximum_stint: int = 55
-    minimum_stops: int = 1
+    maximum_stint: int = 100
+    minimum_stops: int = 0
 
 
 def season_rules(year: int, event: str) -> Rules:
@@ -22,6 +23,8 @@ def season_rules(year: int, event: str) -> Rules:
         return Rules(minimum_stops=2)
     if year == 2023 and "qatar" in name:
         return Rules(maximum_stint=18, minimum_stops=0)
+    if year == 2025 and "qatar" in name:
+        return Rules(maximum_stint=25)
     return Rules()
 
 
@@ -45,6 +48,7 @@ class Race:
     baseline: float = 91.0
     wet: bool = False
     neutral: int = 0
+    leader_elapsed: float | None = None
 
     def __post_init__(self):
         if not 0 <= self.completed < self.laps <= 100:
@@ -79,15 +83,14 @@ def legal(race: Race, car: Car, strategy: Strategy, rules: Rules) -> bool:
     if any(lap <= race.completed or lap >= race.laps for lap in stops):
         return False
     changes = (race.completed - car.age, *stops, race.laps)
-    lengths = [end - start for start, end in zip(changes, changes[1:])]
+    lengths = [end - start for start, end in pairwise(changes)]
     compounds = (*car.used, car.compound, *strategy.tyres)
     return (
         all(tyre in COMPOUNDS for tyre in compounds)
         and all(rules.minimum_stint <= length <= rules.maximum_stint for length in lengths)
-        and (car.stops + len(stops) >= rules.minimum_stops or race.wet)
+        and car.stops + len(stops) >= rules.minimum_stops
         and (
-            race.wet
-            or any(tyre in WET for tyre in (*car.used, car.compound))
+            any(tyre in WET for tyre in compounds)
             or len(set(compounds).intersection(DRY)) >= rules.minimum_distinct_dry
         )
     )
@@ -111,4 +114,3 @@ class Assumptions:
             raise ValueError("Assumptions must be finite and nonnegative.")
         if self.sc + self.vsc > 1 or self.weather_change > 1:
             raise ValueError("Event probabilities must be in [0, 1].")
-

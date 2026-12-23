@@ -8,9 +8,9 @@ version = "1.0.0"
 description = "Probabilistic Formula 1 pit-window analysis"
 requires-python = ">=3.11"
 dependencies = [
-    "fastf1>=3.6,<4", "numpy>=1.26,<3", "pandas>=2.2,<3",
+    "fastf1>=3.10,<4", "numpy>=1.26,<3", "pandas>=2.2,<3",
     "scipy>=1.13,<2", "scikit-learn>=1.5,<2", "xgboost>=2.1,<4",
-    "optuna>=4,<5", "streamlit>=1.53,<2", "plotly>=6,<7",
+    "optuna>=4,<5", "streamlit>=1.53,<2", "plotly>=6,<7", "threadpoolctl>=3,<4",
 ]
 
 [project.optional-dependencies]

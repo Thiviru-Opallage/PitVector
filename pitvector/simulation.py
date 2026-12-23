@@ -17,23 +17,36 @@ class Result:
     lap_time: np.ndarray
     gap: np.ndarray
     neutral: np.ndarray
+    total_time: np.ndarray | None
 
     def metrics(self) -> dict:
         low, high = np.quantile(self.time, [0.05, 0.95])
-        return {
+        values = {
             "Mean finish": float(self.position.mean()),
             "Podium": float(np.mean(self.position <= 3)),
-            "Mean time (s)": float(self.time.mean()),
-            "P05 time (s)": float(low),
-            "P95 time (s)": float(high),
+            "Mean remaining (s)": float(self.time.mean()),
+            "P05 remaining (s)": float(low),
+            "P95 remaining (s)": float(high),
         }
+        if self.total_time is not None:
+            full_low, full_high = np.quantile(self.total_time, [0.05, 0.95])
+            values.update(
+                {
+                    "Mean total (s)": float(self.total_time.mean()),
+                    "P05 total (s)": float(full_low),
+                    "P95 total (s)": float(full_high),
+                }
+            )
+        return values
 
 
 def rival_plan(race: Race, index: int) -> Strategy:
     car = race.cars[index]
     target_age = {"SOFT": 19, "MEDIUM": 27, "HARD": 35}.get(car.compound, 22)
     lap = max(race.completed + 1, race.completed + target_age - car.age + index % 5 - 2)
-    if lap >= race.laps - 4 or (car.stops and car.age + race.laps - race.completed < target_age + 6):
+    if lap >= race.laps - 4 or (
+        car.stops and car.age + race.laps - race.completed < target_age + 6
+    ):
         return Strategy((), ())
     if car.compound == "SOFT" and race.laps - lap > 34:
         return Strategy((lap, lap + 22), ("MEDIUM", "HARD"))
@@ -45,7 +58,12 @@ def rival_plan(race: Race, index: int) -> Strategy:
 
 class Simulator:
     def __init__(
-        self, race: Race, driver: str, assumptions: Assumptions, draws: int, seed: int,
+        self,
+        race: Race,
+        driver: str,
+        assumptions: Assumptions,
+        draws: int,
+        seed: int,
         pace_curves: dict[str, np.ndarray] | None = None,
     ):
         if not 1 <= draws <= 20000:
@@ -65,11 +83,15 @@ class Simulator:
         event = np.full(draws, race.neutral)
         for step in range(n_laps):
             eligible = remaining == 0
-            new = np.where(starts[:, step] < assumptions.sc, 1,
-                           np.where(starts[:, step] < assumptions.sc + assumptions.vsc, 2, 0))
+            new = np.where(
+                starts[:, step] < assumptions.sc,
+                1,
+                np.where(starts[:, step] < assumptions.sc + assumptions.vsc, 2, 0),
+            )
             event = np.where(eligible, new, event)
-            remaining = np.where(eligible, np.where(event == 1, 3, np.where(event == 2, 2, 0)),
-                                 remaining)
+            remaining = np.where(
+                eligible, np.where(event == 1, 3, np.where(event == 2, 2, 0)), remaining
+            )
             self.neutral[:, step] = event
             remaining = np.maximum(remaining - 1, 0)
             state ^= wet_changes[:, step] < assumptions.weather_change
@@ -98,10 +120,15 @@ class Simulator:
             deterministic[mask] = PACE[tyre]
             if self.curves is not None and tyre in self.curves:
                 values = self.curves[tyre]
-                deterministic[mask] = values[self.laps[mask] - 1, np.minimum(tyre_age, 100)] - wear[mask]
+                deterministic[mask] = (
+                    values[self.laps[mask] - 1, np.minimum(tyre_age, 100)] - wear[mask]
+                )
         green = (
-            self.race.baseline + car.offset + deterministic
-            + wear * self.wear[:, [idx]] + self.pace[:, :, idx]
+            self.race.baseline
+            + car.offset
+            + deterministic
+            + wear * self.wear[:, [idx]]
+            + self.pace[:, :, idx]
             + (self.surface - self.a.evolution) * (self.laps - self.race.completed)
         )
         is_wet_tyre = np.isin(tyres, ("INTERMEDIATE", "WET"))
@@ -114,7 +141,9 @@ class Simulator:
             times[:, step] += np.maximum(0, self.a.pit_loss * modifier + self.pit[:, step, idx])
         return times
 
-    def evaluate(self, strategy: Strategy, count: int | None = None, timeline: bool = False) -> Result:
+    def evaluate(
+        self, strategy: Strategy, count: int | None = None, timeline: bool = False
+    ) -> Result:
         race = self.race
         count = self.draws if count is None else min(count, self.draws)
         focus_times = self._laps(self.focus, strategy)[:count]
@@ -139,10 +168,13 @@ class Simulator:
             neutral = self.neutral[:count, step] == 1
             if neutral.any():
                 leader = elapsed[neutral].min(axis=1, keepdims=True)
+                focus_times[neutral, step] -= 0.10 * (elapsed[neutral, self.focus] - leader[:, 0])
                 elapsed[neutral] = leader + 0.90 * (elapsed[neutral] - leader)
             if timeline:
                 lap_time[:, step] = focus_times[:, step]
                 gaps[:, step] = elapsed[grid, self.focus] - elapsed.min(axis=1)
         rank = 1 + (elapsed < elapsed[:, [self.focus]]).sum(axis=1)
-        return Result(focus_times.sum(axis=1), rank, lap_time, gaps, self.neutral[:count])
-
+        total = (
+            None if race.leader_elapsed is None else elapsed[:, self.focus] + race.leader_elapsed
+        )
+        return Result(focus_times.sum(axis=1), rank, lap_time, gaps, self.neutral[:count], total)
